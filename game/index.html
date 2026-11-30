@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberfall Vale — a 2D survival game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #101a12; height: 100%; overflow: hidden; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #f2ead8; }
+  #wrap { position: relative; width: 1280px; height: 720px; margin: 0 auto; }
+  canvas { display: block; width: 1280px; height: 720px; background: #5d8a48; cursor: crosshair; }
+  .hidden { display: none !important; }
+
+  /* Top HUD bar */
+  #hud { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 10px 14px; pointer-events: none; }
+  .panel { background: rgba(12, 20, 14, 0.72); border: 1px solid rgba(242, 234, 216, 0.25); border-radius: 10px; padding: 8px 12px; }
+  .bar-row { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+  .bar-row label { width: 64px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+  .bar { width: 170px; height: 14px; background: rgba(0,0,0,0.55); border-radius: 7px; overflow: hidden; border: 1px solid rgba(255,255,255,0.25); }
+  .bar > div { height: 100%; transition: width 0.2s; }
+  #hpFill { background: linear-gradient(90deg, #e5484d, #ff7a5c); }
+  #hungerFill { background: linear-gradient(90deg, #e8a13c, #ffd76a); }
+  .bar-row span { font-size: 12px; min-width: 52px; }
+  #invRow { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; max-width: 340px; }
+  .chip { font-size: 11px; background: rgba(255,255,255,0.1); border-radius: 20px; padding: 2px 8px 2px 5px; display: inline-flex; align-items: center; gap: 5px; }
+  .chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .chip b { color: #ffd76a; }
+  #clockBox { text-align: center; min-width: 170px; }
+  #dayIcon { font-size: 22px; }
+  #dayLabel { font-size: 16px; font-weight: 800; }
+  #clockLabel { font-size: 12px; opacity: 0.9; }
+  #scoreBox { text-align: right; }
+  #scoreLabel { font-size: 15px; font-weight: 800; color: #ffd76a; }
+  #wolvesLabel { font-size: 12px; margin-top: 3px; }
+
+  #message { position: absolute; top: 108px; left: 50%; transform: translateX(-50%); background: rgba(12,20,14,0.8); border: 1px solid rgba(255,215,106,0.5); color: #ffd76a; padding: 6px 14px; border-radius: 20px; font-size: 13px; pointer-events: none; white-space: nowrap; }
+
+  /* Hotbar */
+  #hotbar { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; pointer-events: auto; }
+  .slot { width: 86px; background: rgba(12,20,14,0.75); border: 2px solid rgba(242,234,216,0.3); border-radius: 10px; padding: 6px 4px 5px; text-align: center; cursor: pointer; }
+  .slot.selected { border-color: #ffd76a; background: rgba(60,50,10,0.85); }
+  .slot-icon { font-size: 22px; display: block; }
+  .slot-label { font-size: 11px; display: block; margin-top: 1px; }
+  .slot-count { font-size: 12px; font-weight: 800; color: #ffd76a; }
+
+  #hint { position: absolute; bottom: 12px; left: 12px; font-size: 11px; line-height: 1.6; background: rgba(12,20,14,0.6); border-radius: 8px; padding: 6px 10px; pointer-events: none; }
+  #muteBtn { position: absolute; bottom: 12px; right: 12px; background: rgba(12,20,14,0.75); color: #f2ead8; border: 1px solid rgba(242,234,216,0.3); border-radius: 8px; padding: 6px 10px; font-size: 12px; cursor: pointer; }
+
+  /* Craft panel + build bar */
+  #craftPanel { position: absolute; top: 150px; right: 14px; width: 320px; background: rgba(12,20,14,0.88); border: 1px solid rgba(255,215,106,0.5); border-radius: 12px; padding: 12px; pointer-events: auto; }
+  #craftPanel h2 { font-size: 15px; margin-bottom: 8px; }
+  #craftPanel h2 .close-hint { font-size: 11px; font-weight: 400; opacity: 0.7; }
+  .craft-row { display: block; width: 100%; text-align: left; background: rgba(255,255,255,0.07); border: 1px solid rgba(242,234,216,0.25); color: #f2ead8; border-radius: 8px; padding: 8px 10px; margin: 6px 0; cursor: pointer; font-size: 13px; }
+  .craft-row:hover { background: rgba(255,215,106,0.18); }
+  .craft-row.disabled { opacity: 0.55; }
+  .craft-row .cost { display: block; font-size: 12px; margin-top: 2px; }
+  .craft-row .desc { display: block; font-size: 11px; opacity: 0.8; margin-top: 2px; }
+  .have { color: #7ee081; } .lack { color: #ff8a7a; }
+  #buildBar { position: absolute; top: 108px; left: 14px; background: rgba(12,20,14,0.85); border: 1px solid #7ee081; border-radius: 10px; padding: 8px 12px; font-size: 13px; pointer-events: auto; }
+  #buildBar button { background: #2e7d6b; color: #fff; border: none; border-radius: 6px; padding: 4px 9px; margin-left: 6px; cursor: pointer; font-size: 12px; }
+
+  /* Overlays */
+  .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: rgba(8, 14, 10, 0.72); z-index: 5; }
+  .overlay h1 { font-size: 46px; letter-spacing: 0.02em; color: #ffd76a; text-shadow: 0 3px 0 rgba(0,0,0,0.4); }
+  .overlay h2 { font-size: 15px; font-weight: 400; opacity: 0.9; margin: 10px 0 4px; max-width: 560px; line-height: 1.55; }
+  .overlay .keys { font-size: 13px; line-height: 1.9; background: rgba(255,255,255,0.08); border-radius: 10px; padding: 10px 18px; margin: 14px 0; text-align: left; }
+  .overlay button { background: #e8a13c; color: #1a1206; border: none; border-radius: 10px; padding: 12px 28px; font-size: 17px; font-weight: 800; cursor: pointer; margin-top: 8px; }
+  .overlay button:hover { background: #ffd76a; }
+  .overlay .sub { font-size: 12px; opacity: 0.7; margin-top: 12px; }
+  #overStats { font-size: 16px; font-weight: 700; margin-top: 10px; }
+  #overReason { font-size: 14px; opacity: 0.9; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="720"></canvas>
+
+  <div id="hud">
+    <div class="panel">
+      <div class="bar-row"><label>Health</label><div class="bar"><div id="hpFill" style="width:100%"></div></div><span id="hpText">100 / 100</span></div>
+      <div class="bar-row"><label>Hunger</label><div class="bar"><div id="hungerFill" style="width:100%"></div></div><span id="hungerText">100 / 100</span></div>
+      <div id="invRow"></div>
+    </div>
+    <div class="panel" id="clockBox">
+      <div id="dayIcon">☀️</div>
+      <div id="dayLabel">Day 1</div>
+      <div id="clockLabel">07:52 · Day</div>
+    </div>
+    <div class="panel" id="scoreBox">
+      <div id="scoreLabel">Score 100</div>
+      <div id="wolvesLabel">🐺 No wolves in sight</div>
+    </div>
+  </div>
+
+  <div id="message" class="hidden"></div>
+  <div id="buildBar" class="hidden"></div>
+  <div id="craftPanel" class="hidden"></div>
+  <div id="hotbar"></div>
+  <div id="hint">WASD move · Click chop / mine / fight<br>E eat · 1–4 hotbar · B build · C craft · P pause</div>
+  <button id="muteBtn">🔊 Sound on</button>
+
+  <div id="titleOverlay" class="overlay">
+    <h1>🔥 Emberfall Vale</h1>
+    <h2>A 2D survival game. Gather wood, stone, berries and fiber by day. Build a campfire,
+      craft what you need, and hold off the wolves when the sun goes down. How many days can you survive?</h2>
+    <div class="keys">
+      <b>WASD / arrows</b> — move &nbsp;·&nbsp; <b>Mouse click</b> — chop, mine, pick, fight<br>
+      <b>E</b> — eat &nbsp;·&nbsp; <b>1–4</b> — hotbar &nbsp;·&nbsp; <b>B</b> — build &nbsp;·&nbsp; <b>C</b> — craft &nbsp;·&nbsp; <b>P</b> — pause
+    </div>
+    <button id="startBtn">Enter the Vale</button>
+    <div class="sub">Original game · no network · plays offline in desktop Chrome</div>
+  </div>
+
+  <div id="pauseOverlay" class="overlay hidden">
+    <h1>Paused</h1>
+    <h2>Press P to keep surviving.</h2>
+  </div>
+
+  <div id="gameoverOverlay" class="overlay hidden">
+    <h1 id="overTitle">You did not survive the Vale</h1>
+    <div id="overStats"></div>
+    <div id="overReason"></div>
+    <button id="restartBtn">Try again (R)</button>
+    <div class="sub">Emberfall Vale — gather by day, survive the night.</div>
+  </div>
+</div>
+
+<script src="src/config.js"></script>
+<script src="src/world.js"></script>
+<script src="src/entities.js"></script>
+<script src="src/input.js"></script>
+<script src="src/craft.js"></script>
+<script src="src/render.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
